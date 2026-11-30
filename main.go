@@ -16,7 +16,8 @@ var (
 	datName      = flag.String("datname", "geosite.dat", "Name of the generated dat file")
 	outputPath   = flag.String("outputpath", "./publish", "Output path to the generated files")
 	exportLists  = flag.String("exportlists", "category-ads-all,tld-cn,cn,geolocation-cn,tld-!cn,geolocation-!cn,private,apple,icloud,google,steam", "Lists to be exported in plaintext format, separated by ',' comma")
-	mrsRulesPath = flag.String("mrsrulespath", "", "Path to normalized category rule files to convert to MRS")
+	mrsRulesPath = flag.String("mrsrulespath", "", "Path to normalized category rule files to convert to Clash MRS")
+	srsRulesPath = flag.String("srsrulespath", "", "Path to normalized category rule files to convert to sing-box SRS")
 	excludeAttrs = flag.String("excludeattrs", "cn@!cn@ads,geolocation-cn@!cn@ads,geolocation-!cn@cn@ads", "Exclude rules with certain attributes in certain lists, seperated by ',' comma, support multiple attributes in one list. Example: geolocation-!cn@cn@ads,geolocation-cn@!cn")
 	toGFWList    = flag.String("togfwlist", "geolocation-!cn", "List to be exported in GFWList format")
 )
@@ -24,10 +25,18 @@ var (
 func main() {
 	flag.Parse()
 
-	if *mrsRulesPath != "" {
-		if err := GenerateCategorizedMRS(*mrsRulesPath, *outputPath); err != nil {
-			fmt.Println("Failed:", err)
-			os.Exit(1)
+	if *mrsRulesPath != "" || *srsRulesPath != "" {
+		if *mrsRulesPath != "" {
+			if err := GenerateCategorizedMRS(*mrsRulesPath, *outputPath); err != nil {
+				fmt.Println("Failed:", err)
+				os.Exit(1)
+			}
+		}
+		if *srsRulesPath != "" {
+			if err := GenerateCategorizedSRS(*srsRulesPath, *outputPath); err != nil {
+				fmt.Println("Failed:", err)
+				os.Exit(1)
+			}
 		}
 		return
 	}
@@ -105,10 +114,24 @@ func main() {
 		}
 	}
 
-	// Generate Clash Meta MRS files
+	// Generate Clash MRS files
 	if fileMRSBytesMap, err := listInfoMap.ToMRS(exportListsSlice); err == nil {
 		for filename, mrsBytes := range fileMRSBytesMap {
 			if err := os.WriteFile(filepath.Join(*outputPath, filename), mrsBytes, 0644); err != nil {
+				fmt.Println("Failed:", err)
+				os.Exit(1)
+			}
+			fmt.Printf("%s has been generated successfully in '%s'.\n", filename, *outputPath)
+		}
+	} else {
+		fmt.Println("Failed:", err)
+		os.Exit(1)
+	}
+
+	// Generate sing-box SRS files
+	if fileSRSBytesMap, err := listInfoMap.ToSRS(exportListsSlice); err == nil {
+		for filename, srsBytes := range fileSRSBytesMap {
+			if err := os.WriteFile(filepath.Join(*outputPath, filename), srsBytes, 0644); err != nil {
 				fmt.Println("Failed:", err)
 				os.Exit(1)
 			}

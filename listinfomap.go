@@ -119,7 +119,7 @@ func (lm *ListInfoMap) ToPlainText(exportListsMap []string) (map[string][]byte, 
 	return filePlainTextBytesMap, nil
 }
 
-// ToMRS returns Clash Meta MRS files for the requested lists.
+// ToMRS returns Clash MRS files for the requested lists.
 func (lm *ListInfoMap) ToMRS(exportListsMap []string) (map[string][]byte, error) {
 	fileMRSBytesMap := make(map[string][]byte)
 	for _, filename := range exportListsMap {
@@ -132,19 +132,44 @@ func (lm *ListInfoMap) ToMRS(exportListsMap []string) (map[string][]byte, error)
 		mrsBytes, skipped, err := listinfo.ToMRS()
 		if err != nil {
 			if errors.Is(err, errNoSupportedMRSRules) {
-				fmt.Printf("Notice: %s: no full/domain rules supported by Clash Meta domain MRS, skipped.\n", filename)
+				fmt.Printf("Notice: %s: no full/domain rules supported by Clash domain MRS, skipped.\n", filename)
 				continue
 			}
 			return nil, fmt.Errorf("%s: %w", filename, err)
 		}
 		if skipped > 0 {
-			fmt.Printf("Notice: %s: skipped %d keyword/regexp rule(s), which are not supported by Clash Meta domain MRS.\n", filename, skipped)
+			fmt.Printf("Notice: %s: skipped %d keyword/regexp rule(s), which are not supported by Clash domain MRS.\n", filename, skipped)
 		}
 
 		mrsFilename := strings.ToLower(filename) + ".mrs"
 		fileMRSBytesMap[mrsFilename] = mrsBytes
 	}
 	return fileMRSBytesMap, nil
+}
+
+// ToSRS returns sing-box rule-set files for the requested lists.
+func (lm *ListInfoMap) ToSRS(exportListsMap []string) (map[string][]byte, error) {
+	fileSRSBytesMap := make(map[string][]byte)
+	for _, filename := range exportListsMap {
+		listinfo := (*lm)[fileName(strings.ToUpper(filename))]
+		if listinfo == nil {
+			fmt.Println("Notice: " + filename + ": no such exported list in the directory, skipped.")
+			continue
+		}
+
+		srsBytes, err := listinfo.ToSRS()
+		if err != nil {
+			if errors.Is(err, errNoSupportedSRSRules) {
+				fmt.Printf("Notice: %s: no domain rules to convert to sing-box SRS, skipped.\n", filename)
+				continue
+			}
+			return nil, fmt.Errorf("%s: %w", filename, err)
+		}
+
+		srsFilename := strings.ToLower(filename) + ".srs"
+		fileSRSBytesMap[srsFilename] = srsBytes
+	}
+	return fileSRSBytesMap, nil
 }
 
 // ToGFWList returns the content of the list to be generated into GFWList format

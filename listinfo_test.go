@@ -6,6 +6,7 @@ import (
 
 	mihomoprovider "github.com/metacubex/mihomo/constant/provider"
 	mrsprovider "github.com/metacubex/mihomo/rules/provider"
+	"github.com/sagernet/sing-box/common/srs"
 	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 )
 
@@ -71,5 +72,56 @@ func TestListInfoToMRSRequiresSupportedRules(t *testing.T) {
 
 	if _, _, err := list.ToMRS(); err == nil {
 		t.Fatal("ToMRS() error = nil, want unsupported-only list error")
+	}
+}
+
+func TestListInfoToSRS(t *testing.T) {
+	list := &ListInfo{
+		GeoSite: &router.GeoSite{
+			Domain: []*router.Domain{
+				{Type: router.Domain_Full, Value: "exact.example"},
+				{Type: router.Domain_RootDomain, Value: "suffix.example"},
+				{Type: router.Domain_Plain, Value: "keyword"},
+				{Type: router.Domain_Regex, Value: `^regexp\.example$`},
+			},
+		},
+	}
+
+	encoded, err := list.ToSRS()
+	if err != nil {
+		t.Fatalf("ToSRS() error = %v", err)
+	}
+
+	decoded, err := srs.Read(bytes.NewReader(encoded), true)
+	if err != nil {
+		t.Fatalf("decoding generated SRS: %v", err)
+	}
+	if decoded.Version != srsRuleSetVersion {
+		t.Fatalf("SRS version = %d, want %d", decoded.Version, srsRuleSetVersion)
+	}
+	if len(decoded.Options.Rules) != 1 {
+		t.Fatalf("SRS rule count = %d, want 1", len(decoded.Options.Rules))
+	}
+
+	rule := decoded.Options.Rules[0].DefaultOptions
+	if len(rule.Domain) != 1 || rule.Domain[0] != "exact.example" {
+		t.Errorf("domain rules = %v, want [exact.example]", rule.Domain)
+	}
+	if len(rule.DomainSuffix) != 1 || rule.DomainSuffix[0] != "suffix.example" {
+		t.Errorf("domain suffix rules = %v, want [suffix.example]", rule.DomainSuffix)
+	}
+	if len(rule.DomainKeyword) != 1 || rule.DomainKeyword[0] != "keyword" {
+		t.Errorf("domain keyword rules = %v, want [keyword]", rule.DomainKeyword)
+	}
+	if len(rule.DomainRegex) != 1 || rule.DomainRegex[0] != `^regexp\.example$` {
+		t.Errorf("domain regex rules = %v, want [^regexp\\.example$]", rule.DomainRegex)
+	}
+}
+
+func TestListInfoToSRSRequiresSupportedRules(t *testing.T) {
+	list := &ListInfo{GeoSite: &router.GeoSite{}}
+
+	if _, err := list.ToSRS(); err == nil {
+		t.Fatal("ToSRS() error = nil, want unsupported-only list error")
 	}
 }

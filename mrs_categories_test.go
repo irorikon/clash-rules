@@ -10,11 +10,21 @@ import (
 	mrsprovider "github.com/metacubex/mihomo/rules/provider"
 )
 
+func mrsTestCategories() []ruleCategory {
+	var categories []ruleCategory
+	for _, category := range ruleCategories {
+		if category.generateMRS {
+			categories = append(categories, category)
+		}
+	}
+	return categories
+}
+
 func TestGenerateCategorizedMRS(t *testing.T) {
 	inputPath := t.TempDir()
 	outputPath := t.TempDir()
 
-	for _, category := range mrsRuleCategories {
+	for _, category := range mrsTestCategories() {
 		rule := "+.example.test\n"
 		if category.behavior == mihomoprovider.IPCIDR {
 			rule = "192.0.2.0/24\n"
@@ -28,7 +38,7 @@ func TestGenerateCategorizedMRS(t *testing.T) {
 		t.Fatalf("GenerateCategorizedMRS() error = %v", err)
 	}
 
-	for _, category := range mrsRuleCategories {
+	for _, category := range mrsTestCategories() {
 		path := filepath.Join(outputPath, category.name+".mrs")
 		encoded, err := os.ReadFile(path)
 		if err != nil {
@@ -50,6 +60,10 @@ func TestGenerateCategorizedMRS(t *testing.T) {
 			t.Errorf("%s decoded rules = %q, want %q", category.name, decoded.String(), want)
 		}
 	}
+
+	if _, err := os.Stat(filepath.Join(outputPath, "applications.mrs")); !os.IsNotExist(err) {
+		t.Error("applications.mrs should not be generated for classical rules")
+	}
 }
 
 func TestGenerateCategorizedMRSRequiresEveryCategory(t *testing.T) {
@@ -62,7 +76,7 @@ func TestGenerateCategorizedMRSRejectsInvalidRules(t *testing.T) {
 	inputPath := t.TempDir()
 	outputPath := t.TempDir()
 
-	for _, category := range mrsRuleCategories {
+	for _, category := range mrsTestCategories() {
 		rule := "+.example.test\n"
 		if category.behavior == mihomoprovider.IPCIDR {
 			rule = "192.0.2.0/24\n"

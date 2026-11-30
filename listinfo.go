@@ -12,6 +12,9 @@ import (
 
 	mihomoprovider "github.com/metacubex/mihomo/constant/provider"
 	mrsprovider "github.com/metacubex/mihomo/rules/provider"
+	"github.com/sagernet/sing-box/common/srs"
+	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/option"
 	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 )
 
@@ -330,7 +333,7 @@ func (l *ListInfo) ToPlainText() []byte {
 	return plaintextBytes
 }
 
-// ToMRS converts the full and root-domain rules in a list into a Clash Meta
+// ToMRS converts the full and root-domain rules in a list into a Clash MRS
 // domain rule set. Keyword and regexp rules are not supported by MRS domain
 // rule sets and are counted in the returned skipped value.
 func (l *ListInfo) ToMRS() ([]byte, int, error) {
@@ -367,6 +370,50 @@ func (l *ListInfo) ToMRS() ([]byte, int, error) {
 	return mrs.Bytes(), skipped, nil
 }
 
+// ToSRS converts the domain rules in a list into a sing-box rule-set (SRS).
+// Exact, suffix, keyword and regexp rules are all supported by sing-box.
+func (l *ListInfo) ToSRS() ([]byte, error) {
+	if l.GeoSite == nil {
+		return nil, errors.New("geosite is not initialized")
+	}
+
+	var rule option.DefaultHeadlessRule
+	for _, domain := range l.GeoSite.Domain {
+		value := strings.TrimSpace(domain.GetValue())
+		if value == "" {
+			continue
+		}
+
+		switch domain.GetType() {
+		case router.Domain_Full:
+			rule.Domain = append(rule.Domain, value)
+		case router.Domain_RootDomain:
+			rule.DomainSuffix = append(rule.DomainSuffix, value)
+		case router.Domain_Plain:
+			rule.DomainKeyword = append(rule.DomainKeyword, value)
+		case router.Domain_Regex:
+			rule.DomainRegex = append(rule.DomainRegex, value)
+		}
+	}
+	if len(rule.Domain) == 0 && len(rule.DomainSuffix) == 0 && len(rule.DomainKeyword) == 0 && len(rule.DomainRegex) == 0 {
+		return nil, errNoSupportedSRSRules
+	}
+
+	var srsBytes bytes.Buffer
+	ruleSet := option.PlainRuleSet{Rules: []option.HeadlessRule{{
+		Type:           C.RuleTypeDefault,
+		DefaultOptions: rule,
+	}}}
+	if err := srs.Write(&srsBytes, ruleSet, srsRuleSetVersion); err != nil {
+		return nil, err
+	}
+	if err := validateSRSRuleSet(srsBytes.Bytes()); err != nil {
+		return nil, err
+	}
+
+	return srsBytes.Bytes(), nil
+}
+
 // ToGFWList converts router.GeoSite to GFWList format.
 func (l *ListInfo) ToGFWList() []byte {
 	loc, _ := time.LoadLocation("Asia/Shanghai")
@@ -376,9 +423,10 @@ func (l *ListInfo) ToGFWList() []byte {
 	gfwlistBytes = append(gfwlistBytes, []byte("[AutoProxy 0.2.9]\n")...)
 	gfwlistBytes = append(gfwlistBytes, []byte(timeString)...)
 	gfwlistBytes = append(gfwlistBytes, []byte("! Expires: 24h\n")...)
-	gfwlistBytes = append(gfwlistBytes, []byte("! HomePage: https://github.com/Loyalsoldier/domain-list-custom\n")...)
-	gfwlistBytes = append(gfwlistBytes, []byte("! GitHub URL: https://raw.githubusercontent.com/Loyalsoldier/domain-list-custom/release/gfwlist.txt\n")...)
-	gfwlistBytes = append(gfwlistBytes, []byte("! jsdelivr URL: https://cdn.jsdelivr.net/gh/Loyalsoldier/domain-list-custom@release/gfwlist.txt\n")...)
+	// GFWList metadata, kept minimal and pointing to this project
+	gfwlistBytes = append(gfwlistBytes, []byte("! HomePage: https://github.com/irorikon/proxy-rules\n")...)
+	gfwlistBytes = append(gfwlistBytes, []byte("! GitHub URL: https://raw.githubusercontent.com/irorikon/proxy-rules/release/gfwlist.txt\n")...)
+	gfwlistBytes = append(gfwlistBytes, []byte("! jsdelivr URL: https://cdn.jsdelivr.net/gh/irorikon/proxy-rules@release/gfwlist.txt\n")...)
 	gfwlistBytes = append(gfwlistBytes, []byte("\n")...)
 
 	for _, rule := range l.GeoSite.Domain {

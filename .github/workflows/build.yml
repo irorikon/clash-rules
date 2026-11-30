@@ -1,4 +1,4 @@
-name: Build geosite.dat and Clash Meta MRS
+name: Build geosite.dat, Clash MRS and sing-box SRS
 on:
   workflow_dispatch:
   schedule:
@@ -60,7 +60,7 @@ jobs:
             --datapath=./domain-list-community/data \
             --exportlists=icloud,private,tld-!cn
 
-      - name: Generate Clash rule categories
+      - name: Generate categorized rule sets
         if: ${{ env.NeedToSync }}
         run: bash ./.github/scripts/generate-rules.sh ./publish
 
@@ -70,6 +70,7 @@ jobs:
           cd publish || exit 1
           sha256sum geosite.dat > geosite.dat.sha256sum
           sha256sum *.mrs > mrs.sha256sum
+          sha256sum *.srs > srs.sha256sum
           sha256sum *.txt > rules.sha256sum
 
       - name: Git push assets to "release" branch
@@ -98,7 +99,9 @@ jobs:
             ./publish/geosite.dat.sha256sum
             ./publish/*.txt
             ./publish/*.mrs
+            ./publish/*.srs
             ./publish/mrs.sha256sum
+            ./publish/srs.sha256sum
             ./publish/rules.sha256sum
         env:
           GITHUB_TOKEN: ${{ secrets.CLASH_RULE_PAT }}
